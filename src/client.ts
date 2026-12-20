@@ -1,5 +1,6 @@
 import type { Result } from './result';
-import type { DirectoryReference, FileReference, OpenDialogOptions, SaveDialogOptions, WriteFileInput } from './files';
+import type { DirectoryReference, DirectoryOpenDialogOptions, FileOpenDialogOptions, FileReference, SaveDialogOptions, WriteFileInput } from './files';
+import type { StorageEntry } from './storage';
 
 export type SqlStatement = { sql: string; tables: string[]; params?: unknown[] };
 export type Transport = <T>(operation: string, payload?: unknown) => Promise<Result<T>>;
@@ -32,12 +33,15 @@ export type SetSettingInput = PlainSetting | { key: string; directory: Directory
 export interface GrantDirectoryInput {
   permissionKey: string;
   directory: DirectoryReference;
+  /** Include all descendants in the host authorization scope. Defaults to false. */
+  recursive?: boolean;
 }
 
 /** Persistent authorization identity plus a newly issued session reference. */
 export interface DirectoryGrant {
   accessGrantId: string;
   directory: DirectoryReference;
+  recursive: boolean;
 }
 
 export interface VerifyDirectoryGrantInput {
@@ -81,9 +85,17 @@ export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error';
 
 /** Typed public SDK surface. Transport operation names are protocol internals. */
 export function createClient(transport: Transport, menuTransport?: MenuTransport) {
+  function openDialog(options: FileOpenDialogOptions): Promise<Result<FileReference[]>>;
+  function openDialog(options: DirectoryOpenDialogOptions): Promise<Result<DirectoryReference>>;
+  function openDialog(options: FileOpenDialogOptions | DirectoryOpenDialogOptions) {
+    return options.kind === 'file'
+      ? transport<FileReference[]>('files.openDialog', options)
+      : transport<DirectoryReference>('files.openDialog', options);
+  }
+
   return {
     files: {
-      openDialog: (options: OpenDialogOptions) => transport<FileReference[] | DirectoryReference>('files.openDialog', options),
+      openDialog,
       saveDialog: (options: SaveDialogOptions) => transport<FileReference>('files.saveDialog', options),
       readFile: (file: FileReference) => transport<Uint8Array>('files.readFile', { file }),
       writeFile: (input: WriteFileInput) => transport<FileReference>('files.writeFile', input),
@@ -97,6 +109,8 @@ export function createClient(transport: Transport, menuTransport?: MenuTransport
       read: (key: string) => transport<Uint8Array>('storage.read', { key }),
       write: (input: { key: string; data: Uint8Array }) => transport<void>('storage.write', input),
       remove: (key: string) => transport<void>('storage.remove', { key }),
+      exists: (key: string) => transport<boolean>('storage.exists', { key }),
+      list: (input?: { prefix?: string }) => transport<StorageEntry[]>('storage.list', input),
     },
     database: {
       query: <T>(statement: SqlStatement) => transport<{ rows: T[] }>('database.query', statement),

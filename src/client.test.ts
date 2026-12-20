@@ -1,6 +1,42 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createClient, type ConfirmedMenuSubscription, type MenuSubscription } from './client';
 
+it('forwards directory authorization recursion to the host', async () => {
+  const calls: Array<[string, unknown]> = [];
+  const client = createClient(async <T>(operation: string, payload?: unknown) => {
+    calls.push([operation, payload]);
+    return { ok: true, value: { id: 'workspace', name: 'notes', kind: 'directory' } as T };
+  });
+  await client.permissions.grantDirectory({ permissionKey: 'notes_directory', directory: { id: 'workspace', name: 'notes', kind: 'directory' }, recursive: true });
+  expect(calls).toEqual([['permissions.grantDirectory', { permissionKey: 'notes_directory', directory: { id: 'workspace', name: 'notes', kind: 'directory' }, recursive: true }]]);
+});
+
+it('exposes narrowed file and directory dialog overloads', async () => {
+  const client = createClient(async <T>(operation: string, payload?: unknown) => {
+    if (operation === 'files.openDialog' && (payload as { kind: string }).kind === 'file') return { ok: true, value: [] as T };
+    if (operation === 'files.openDialog') return { ok: true, value: { id: 'workspace', name: 'notes', kind: 'directory' } as T };
+    return { ok: true, value: undefined as T };
+  });
+  const files = await client.files.openDialog({ kind: 'file' });
+  const directory = await client.files.openDialog({ kind: 'directory' });
+  expect(files.ok && Array.isArray(files.value)).toBe(true);
+  expect(directory.ok && directory.value.kind === 'directory').toBe(true);
+});
+
+it('forwards private storage existence and listing queries', async () => {
+  const calls: Array<[string, unknown]> = [];
+  const client = createClient(async <T>(operation: string, payload?: unknown) => {
+    calls.push([operation, payload]);
+    return { ok: true, value: (operation === 'storage.exists' ? true : []) as T };
+  });
+  await client.storage.exists('vault/v1.json');
+  await client.storage.list({ prefix: 'vault/' });
+  expect(calls).toEqual([
+    ['storage.exists', { key: 'vault/v1.json' }],
+    ['storage.list', { prefix: 'vault/' }],
+  ]);
+});
+
 describe('public menu capability', () => {
   it('preserves synchronous menu subscriptions and exposes optional confirmed subscriptions', async () => {
     const calls: Array<[string, unknown]> = [];

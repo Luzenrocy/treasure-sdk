@@ -2,12 +2,12 @@
 
 ## 私有存储的存在性与枚举能力
 
-- 状态：待规划
+- 状态：已完成
 - 优先级：中
 
 ### 背景
 
-当前 `storage` 仅提供 `read`、`write` 与 `remove`。插件若要判断私有文件是否存在，只能尝试读取并从失败结果推断；不同宿主平台会产生不同的底层 I/O 错误，导致首次初始化等产品流程与操作系统错误文案耦合。
+SDK 与宿主现已提供 `exists` 与 `list` 类型化接口、对应 operation、路径校验、命名空间隔离和能力协商。
 
 ### 目标
 
@@ -33,11 +33,11 @@ type StorageEntry = {
 
 ### 实施范围
 
-1. 在 SDK client、storage facade、类型导出与 API 参考中增加接口和 `StorageEntry`。
-2. 在桥接协议中定义请求/响应结构、键校验和错误映射。
-3. 在 Treasure 宿主实现插件私有目录的安全 `exists` / `list` 操作。
-4. 补充 SDK 与宿主 contract tests：不存在、空前缀、嵌套前缀、非法路径、权限失败和旧宿主不支持。
-5. 将 Google Authenticator 的首次保险库初始化迁移到 `storage.exists('vault/v1.json')`，不再依赖读取探测。
+1. [x] 在 SDK client、storage facade、类型导出与 API 参考中增加接口和 `StorageEntry`。
+2. [x] 在桥接协议中定义 operation、返回结构、键校验和错误映射要求。
+3. [x] 在 Treasure 宿主实现插件私有目录的安全 `exists` / `list` 操作。
+4. [x] 补充 SDK 与宿主 contract tests：不存在、空前缀、嵌套前缀、非法路径、权限失败和旧宿主不支持。
+5. [x] 将 Google Authenticator 的首次保险库初始化迁移到 `storage.exists('vault/v1.json')`，不再依赖读取探测。
 
 ### 验收标准
 

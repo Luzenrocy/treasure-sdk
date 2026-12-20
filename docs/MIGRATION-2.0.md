@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | `file`、裸路径、Base64 文件内容 | `files`、`directories` 与 `Uint8Array` | 先由用户选择资源，再使用宿主签发的文件或目录引用。 |
 | 路径型保存流程 | `files.saveDialog` → `files.writeFile({ file, data })` | “另存为”返回可写文件引用，不返回路径。 |
-| 插件数据目录路径 | `storage.read/write/remove` | 只传相对键，不拼接应用数据目录。 |
+| 插件数据目录路径 | `storage.read/write/remove/exists/list` | 只传相对键，不拼接应用数据目录；`exists` 用于可靠判断文件是否存在。 |
 | `setting`、目录路径设置 | 系统设置值使用 `settings`；目录访问授权使用 `permissions` | `param_type: "dir"` 的 `param_key` 应与稳定 `permissionKey` 一致。 |
 | `TreasureBridge`、`request(action, payload)` | `files`、`database` 等类型化模块 | 插件不直接发送内部 operation。 |
 | `Response`、`TreasureResponse` | `Result<T>` | 每次调用先判断 `ok`，普通失败不依赖异常。 |
@@ -36,7 +36,7 @@ if (!selected.ok) {
 | 数据类型 | 迁移后的规则 |
 | --- | --- |
 | 用户文件 | 通过 `files.openDialog` 获取引用，再用 `files.readFile` 读取。 |
-| 用户目录 | 选择后先 `settings.set({ key, directory })`，再用 `permissions.grantDirectory` 绑定；启动时读取目录设置中的 `accessGrantId`、`pathHash`，用 `permissions.verifyDirectoryGrant` 恢复。 |
+| 用户目录 | 选择后先 `settings.set({ key, directory })`，再用 `permissions.grantDirectory({ permissionKey, directory, recursive? })` 绑定；启动时读取目录设置中的 `accessGrantId`、`pathHash`，用 `permissions.verifyDirectoryGrant` 恢复原授权模式。 |
 | 导出文件 | 业务确定文件名时在目录引用内写入；需要用户改名时使用 `files.saveDialog`。 |
 | 插件私有文件 | 使用 `storage` 和相对键；绝对路径、`..` 与空路径段会被拒绝。 |
 | 系统设置 | 在 Treasure 系统设置模块中管理；插件通过 `settings.get/list` 读取当前值。 |

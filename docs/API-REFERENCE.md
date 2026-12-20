@@ -20,7 +20,7 @@ initTreasure(); // 在挂载应用前调用一次
 | 资源 | 在哪里产生 | 用在哪里 | 存储位置、生命周期与作用 |
 | --- | --- | --- | --- |
 | 文件引用 `FileReference` | 用户通过文件选择框选择文件；或目录列举返回文件 | `files.readFile` 读取；`files.writeFile` 写入另存为目标 | 引用代替真实路径，只能由所属插件使用。 |
-| 目录引用 `DirectoryReference` | 用户通过目录选择框选择目录；或创建/列举目录返回 | `directories.*` 管理目录树；`files.writeFile` 写文件 | 选择结果在当前会话可用；调用 `permissions.grantDirectory` 后，根目录才可跨重启恢复。派生子目录应按需重新获取。 |
+| 目录引用 `DirectoryReference` | 用户通过目录选择框选择目录；或创建/列举目录返回 | `directories.*` 管理目录树；`files.writeFile` 写文件 | 选择结果在当前会话可用；调用 `permissions.grantDirectory` 后，根目录及其递归模式才可跨重启恢复。派生子目录应按需重新获取。 |
 | 目录授权键 `permissionKey` | 插件开发者在源码中定义固定英文键，例如 `notes_directory` | `permissions.grantDirectory/verifyDirectoryGrant/revokeDirectory` | 不是路径、系统设置值、随机值或宿主授权 ID；同一键标识该插件的一项目录访问授权。 |
 | 系统设置项 | 插件在 manifest 中声明，或通过 `settings.set` 写入 | 在 Treasure 的系统设置模块中统一展示和管理；插件用 `settings.get/list` 读取当前值 | 普通项返回 `{ key, value }`；目录项返回授权 ID、路径哈希和目录名，不返回路径。 |
 | 插件数据区域 | 插件调用 `storage.write` | 保存附件内容、缓存、索引等不需要让用户直接管理的数据 | 实际目录：`<Treasure 应用数据目录>/plugin/<插件编码>/data/`；使用相对键访问；卸载插件时宿主清理。 |
@@ -78,7 +78,7 @@ if (!selected.ok) {
 
 | 方法 | 参数 | 成功返回 `result.value` | 用途 |
 | --- | --- | --- | --- |
-| `openDialog(options)` | `{ kind: 'file' \| 'directory'; multiple?; title?; filters? }` | 选择文件时为 `FileReference[]`；选择目录时为 `DirectoryReference` | 让用户选择导入文件、导出目录或应用长期使用的目录。 |
+| `openDialog(options)` | 文件：`{ kind: 'file'; multiple?; title?; filters? }`；目录：`{ kind: 'directory'; title? }` | 选择文件时为 `FileReference[]`；选择目录时为 `DirectoryReference` | 让用户选择导入文件、导出目录或应用长期使用的目录。 |
 | `saveDialog(options)` | `{ defaultFileName; title?; filters?; initialDirectory? }` | 可写 `FileReference` | 单个系统“另存为”窗口中同时选择目录和文件名。 |
 | `readFile(file)` | `FileReference` | `Uint8Array` | 读取由选择框或目录列举返回的可读文件。 |
 | `writeFile(input)` | `{ directory, fileName, data }` 或 `{ file, data }` | 写入后的 `FileReference` | 在用户选择的目录中写单个文件，或写入 `saveDialog` 返回的目标文件。 |
@@ -145,6 +145,8 @@ if (!saved.ok) showError(saved.error.message);
 
 目录引用来源只能是 `openDialog({ kind: 'directory' })`、`directories.list` 或 `directories.create`。用户直接选择的目录称为“根目录”：建立目录授权后，宿主可在应用重启时重新签发该根目录的引用。通过 `list` 或 `create` 得到的子目录和文件引用，只是根目录中的当前位置；应用重启后请从重新签发的根目录引用再次 `list`，不要把这些子引用存入系统设置或数据库。
 
+目录递归授权由 `permissions.grantDirectory` 决定，而不是由选择窗口决定：`permissions.grantDirectory({ permissionKey, directory, recursive: true })` 会为用户选中的整棵目录树登记文件系统访问范围；省略或传 `false` 时登记所选目录和直属项。宿主保存该模式，`permissions.verifyDirectoryGrant` 在恢复有效授权时自动重新登记相同范围。插件仍用自己的引用逐层调用 `directories.list`。
+
 ## 5. `settings` 模块：系统设置交互
 
 该模块与 Treasure 的系统设置模块交互。普通设置使用字符串；`dir` 设置只通过目录引用写入，读取时仅返回目录名、路径摘要与授权 ID，绝不返回绝对路径。
@@ -192,8 +194,8 @@ if (theme.ok) applyTheme(theme.value.value);
 
 | 方法 | 何时调用与参数 | Treasure 保存或恢复的内容 | 成功结果与后续使用 |
 | --- | --- | --- | --- |
-| `permissions.grantDirectory` | 用户选择目录后传入 `{ permissionKey, directory }` | 撤销该键旧的有效授权、新增授权记录，并仅更新设置的 `access_grant_id` 绑定 | 返回 `{ accessGrantId, directory }`；`directory` 可立即用于目录操作。 |
-| `permissions.verifyDirectoryGrant` | 启动或引用失效后传入 `{ permissionKey, accessGrantId, pathHash }` | 只校验授权记录、插件身份、键、状态与路径哈希；不读取或更新设置 | 返回 `{ accessGrantId, directory }`；从根目录重新列举，不复用旧子引用。 |
+| `permissions.grantDirectory` | 用户选择目录后传入 `{ permissionKey, directory, recursive? }` | 撤销该键旧的有效授权、新增授权记录，保存递归模式，并仅更新设置的 `access_grant_id` 绑定 | 返回 `{ accessGrantId, directory, recursive }`；`directory` 可立即用于目录操作。 |
+| `permissions.verifyDirectoryGrant` | 启动或引用失效后传入 `{ permissionKey, accessGrantId, pathHash }` | 校验授权记录、插件身份、键、状态与路径哈希，并按记录恢复递归模式；不读取或更新设置 | 返回 `{ accessGrantId, directory, recursive }`；从根目录重新列举，不复用旧子引用。 |
 | `permissions.revokeDirectory` | 用户取消目录访问时传入 `permissionKey` | 将有效授权标为 `revoked`，不删除用户目录或授权历史 | 返回 `void`；清理派生引用并引导用户按需重选。 |
 
 授权历史规则：更换目录、重新授权和主动撤销均保留旧记录并标记为 `revoked`；仅当插件被卸载时，Treasure 才物理删除该插件的全部授权记录。
@@ -239,20 +241,23 @@ if (savedDirectory.ok && savedDirectory.value.paramType === 'dir' && savedDirect
 
 “插件数据区域”是宿主为每个插件单独准备的数据目录，其他插件不能访问。它实际位于 Treasure 应用数据目录下：`<Treasure 应用数据目录>/plugin/<插件编码>/data/`。例如键 `attachments/8f8d-report.pdf` 对应该目录下的 `attachments/8f8d-report.pdf` 文件。
 
-该落盘位置用于理解数据归属、备份与排障；插件代码**只能**通过 `storage.read/write/remove` 和相对键访问，不能拼接或传入这个绝对路径。它适用于附件内容、缩略图、缓存、索引等由插件自己管理的数据；不适用于用户主动选择目录中的文档内容。
+该落盘位置用于理解数据归属、备份与排障；插件代码**只能**通过 `storage.read/write/remove/exists/list` 和相对键访问，不能拼接或传入这个绝对路径。它适用于附件内容、缩略图、缓存、索引等由插件自己管理的数据；不适用于用户主动选择目录中的文档内容。
 
 | 方法 | 参数 | 成功返回 `result.value` |
 | --- | --- | --- |
 | `storage.write` | `{ key, data: Uint8Array }` | `void` |
 | `storage.read` | 相对键 | `Uint8Array` |
 | `storage.remove` | 相对键 | `void` |
+| `storage.exists` | 相对键 | `boolean`；不存在时为 `false` |
+| `storage.list` | `{ prefix? }` | `StorageEntry[]`；按 `key` 稳定排序 |
 
-### 7.1 保存、读取和删除附件内容
+### 7.1 查询、保存、读取和删除私有文件
 
 这个示例仅说明私有存储的三种基础操作；附件名称、所属业务对象等元数据通常另存入数据库。
 
 ```ts
 const key = 'attachments/8f8d-report.pdf';
+const exists = await storage.exists(key);
 const wrote = await storage.write({ key, data: bytes });
 const read = await storage.read(key);
 const removed = await storage.remove(key);
@@ -260,7 +265,7 @@ const removed = await storage.remove(key);
 
 键必须是相对键，不得为空、绝对路径、包含空路径段或 `..`。私有存储在卸载插件时由宿主清理。
 
-附件元数据由插件数据库保存。若先写私有文件、后写数据库，数据库失败时应调用 `storage.remove(key)` 补偿；若数据库删除成功但文件删除失败，应记录插件自己的待清理项并在下次启动重试。
+`storage.exists` 只在文件不存在时返回成功值 `false`；权限、IO 或校验错误仍返回失败。`storage.list({ prefix: 'attachments/' })` 可用于枚举当前插件命名空间下的相对键和有限元数据，不返回绝对路径或文件内容。附件元数据由插件数据库保存。若先写私有文件、后写数据库，数据库失败时应调用 `storage.remove(key)` 补偿；若数据库删除成功但文件删除失败，应记录插件自己的待清理项并在下次启动重试。
 
 ## 8. `database` 模块：插件数据访问
 

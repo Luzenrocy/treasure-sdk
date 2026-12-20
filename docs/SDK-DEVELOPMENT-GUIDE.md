@@ -65,7 +65,7 @@ npm run build     # 构建 ESM、CJS、类型声明与 CLI
 - 互斥输入用 TypeScript 联合类型表达，例如 `writeFile({ directory, fileName, data })` 与 `writeFile({ file, data })`，不要让一个方法默默猜测路径或目标类型。
 - 二进制统一使用 `Uint8Array`，不公开 Base64 变体。
 - 所有正常结果统一使用 `Result<T>`；普通失败不得在某些模块返回 `{ code, data, msg }`、在另一些模块抛异常。
-- 当返回类型由判别字段决定时，优先使用重载或判别联合让 TypeScript 自动收窄。当前 `files.openDialog` 尚未按 `kind` 收窄，是待改进的公共类型债务；文档示例必须显式判断 `Array.isArray`。
+- 当返回类型由判别字段决定时，优先使用重载或判别联合让 TypeScript 自动收窄。`files.openDialog` 按 `kind` 提供文件/目录重载；新增类似能力时保持同样的类型契约。
 
 ### 3.4 文件、授权与数据边界
 

@@ -30,10 +30,10 @@
 | --- | --- | --- |
 | files | `files.openDialog/saveDialog/readFile/writeFile` | 2.4.0 |
 | directories | `directories.list/create/remove` | 2.4.0 |
-| storage | `storage.read/write/remove` | 2.4.0 |
+| storage | `storage.read/write/remove/exists/list` | 2.4.0 + storage query capability |
 | database | `database.query/execute/transaction` | 2.4.0 |
 | settings | `settings.get/set/list` | 2.4.0 |
-| permissions | `permissions.grantDirectory/verifyDirectoryGrant/revokeDirectory` | 2.4.0 |
+| permissions | `permissions.grantDirectory/verifyDirectoryGrant/revokeDirectory` | 2.4.0 + recursive grant capability |
 | menus | `menus.register/updateChecked/subscribe/unsubscribe/subscribeConfirmed/unsubscribeConfirmed/unregister` | 2.4.0 (独立 capabilityVersion=2) |
 | notifications | `notifications.send` | 2.4.0 |
 | logs | `logs.write` | 2.4.0 |
@@ -45,7 +45,9 @@
 ## 安全边界
 
 - 文件读取必须使用 `FileReference`；写入必须使用 `DirectoryReference` 与单个文件名，或使用 `saveDialog` 返回的宿主签发可写文件引用。路径绝不回传给插件。
-- 目录选择得到的是当前会话可用的引用。插件先用 `settings.set({ key, directory })` 保存目录设置，再以稳定 `permissionKey` 调用 `permissions.grantDirectory` 创建授权绑定。后续从目录设置取得 `accessGrantId` 和 `pathHash`，用 `permissions.verifyDirectoryGrant` 获得新的会话 `DirectoryReference`；路径不会回传给插件。
+- 目录选择得到的是当前会话可用的引用。插件先用 `settings.set({ key, directory })` 保存目录设置，再以稳定 `permissionKey` 调用 `permissions.grantDirectory({ permissionKey, directory, recursive? })` 创建授权绑定。递归模式默认是 `false`，由宿主持久化；后续从目录设置取得 `accessGrantId` 和 `pathHash`，用 `permissions.verifyDirectoryGrant` 获得新的会话 `DirectoryReference`，宿主按已保存的模式恢复访问范围；路径不会回传给插件。
+- `permissions.grantDirectory` 的 `recursive` 只控制宿主授权范围，不改变 `directories.list` 的逐层返回行为。插件不能在 `verifyDirectoryGrant` 时重新指定或扩大该模式。
+- 私有存储的 `storage.exists` 在目标不存在时返回成功值 `false`；`storage.list({ prefix? })` 只返回当前插件命名空间内按 `key` 稳定排序的相对键和有限元数据。旧宿主不支持这些 operation 时必须返回 `UNSUPPORTED`。
 - 授权生命周期：更换目录、重新授权或主动撤销时，宿主将旧授权标为 `revoked` 并保留历史；只有插件卸载时，才按插件编码物理删除其全部授权记录。
 - 私有存储仅接受经过校验的相对键。
 - SQL 解析、CTE/表引用检查和命名空间重写完全由 Rust AST 执行；前端不得用正则作安全决定。

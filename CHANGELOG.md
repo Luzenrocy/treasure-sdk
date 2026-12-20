@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0
+
+- 将目录递归授权从 `files.openDialog` 移至 `permissions.grantDirectory({ recursive? })`；宿主需持久化该模式并在 `verifyDirectoryGrant` 时恢复。
+- 为 `files.openDialog` 增加按 `kind` 收窄的 TypeScript 重载。
+- 新增 `storage.exists` 与 `storage.list` 私有存储查询接口，并补充桥接协议与路径安全契约。
+
 ## 3.0.0
 
 - 移除重复的 `menus.update`。使用同一 `menuId` 再次调用 `menus.register` 即可覆盖菜单声明；动态勾选状态继续使用 `menus.updateChecked`。
